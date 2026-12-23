@@ -33,6 +33,11 @@ that documents it in the same commit.
    repair test to `tests/test_repair.py`.
 4. Add the code to the rule table in `README.md`.
 
+`python -m csv_surgeon rules`, the `--json` rule list and the appendix of the
+HTML report are all generated from `RULES`, so the README table is the only copy
+to update by hand. The HTML renderers live in `src/csv_surgeon/report.py` and are
+covered by `tests/test_report.py`.
+
 ## Reporting bugs
 
 A bug report is only actionable with the input file. Please attach the smallest

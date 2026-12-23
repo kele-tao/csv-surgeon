@@ -17,5 +17,5 @@ jobs:
       - run: ruff check .
       - run: pytest -q
       - run: python -m csv_surgeon --help
-      - run: python -m csv_surgeon lint examples/messy.csv --no-color || true
+      - run: python -m csv_surgeon lint examples/messy.csv --no-color --html report.html || true
       - run: python -m csv_surgeon to-sql examples/messy.csv --table orders

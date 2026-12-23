@@ -139,14 +139,54 @@ def strip_ansi(text: str) -> str:
     return "".join(out)
 
 
-def bar(value: int, total: int, width: int = 24, enabled: bool = True) -> str:
-    """A simple proportional bar used by the summary block."""
-    if total <= 0:
-        filled = 0
-    else:
-        filled = round(width * value / total)
-        filled = max(1, filled) if value else 0
-    return paint("\u2588" * filled, CYAN, enabled=enabled) + paint(
-        "\u2591" * (width - filled), GREY, enabled=enabled
+def rule(width: int, enabled: bool = True, colour: str = GREY) -> str:
+    """A thin horizontal rule made of box-drawing characters."""
+    if width <= 0:
+        return ""
+    return paint("\u2500" * width, colour, enabled=enabled)
+
+
+def stacked_bar(
+    segments: list[tuple], width: int = 40, enabled: bool = True
+) -> str:
+    """A proportional bar split into coloured segments.
+
+    Each segment is ``(value, ansi_colour)`` or ``(value, ansi_colour, glyph)``;
+    zero-valued segments are skipped and the remainder is given to the last
+    non-empty one so the bar always adds up to exactly ``width`` cells. A
+    caller can pick a different glyph per segment (``\u2588\u2593\u2591``) so the
+    breakdown survives a monochrome terminal.
+    """
+    live: list[tuple[int, str, str]] = []
+    for segment in segments:
+        value = segment[0]
+        if value <= 0:
+            continue
+        glyph = segment[2] if len(segment) > 2 else "\u2588"
+        live.append((value, segment[1], glyph))
+    total = sum(v for v, _, _ in live)
+    if total <= 0 or width <= 0:
+        return paint("\u2591" * width, GREY, enabled=enabled)
+    cells: list[tuple[int, str, str]] = []
+    used = 0
+    for index, (value, colour, glyph) in enumerate(live):
+        if index == len(live) - 1:
+            n = width - used
+        else:
+            n = round(width * value / total)
+        n = max(0, n)
+        cells.append((n, colour, glyph))
+        used += n
+    out = "".join(
+        paint(glyph * n, colour, enabled=enabled) for n, colour, glyph in cells if n > 0
     )
+    spare = width - sum(n for n, _, _ in cells)
+    if spare > 0:
+        out += paint("\u2591" * spare, GREY, enabled=enabled)
+    return out
+
+
+def dot(enabled: bool = True) -> str:
+    """Separator used between key/value pairs on a single line."""
+    return paint(" \u00b7 ", GREY, enabled=enabled)
 

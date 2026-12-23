@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>csv-surgeon lint - examples/messy.csv</title>
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;padding:0}
+body{
+  background:#0b0f17;color:#e2e8f0;
+  font:14px/1.55 var(--sans);
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --mono:ui-monospace,SFMono-Regular,"Cascadia Mono",Consolas,Menlo,monospace;
+  --line:#1e293b;--line2:#2a3648;--panel:#111826;--panel2:#0e1522;--muted:#8b9bb4;
+  --dim:#64748b;--accent:#22d3ee;--error:#ff6b6b;--warn:#fbbf24;--info:#60a5fa;--ok:#4ade80;
+  background-image:radial-gradient(1100px 460px at 10% -12%,rgba(34,211,238,.09),transparent 62%);
+}
+.page{max-width:1120px;margin:0 auto;padding:34px 28px 46px}
+a{color:var(--accent);text-decoration:none}
+code{font-family:var(--mono)}
+.top{display:flex;flex-wrap:wrap;align-items:baseline;gap:10px 14px;margin-bottom:6px}
+.brand{font:700 15px/1 var(--mono);color:#f8fafc;letter-spacing:.2px}
+.brand .dot{color:var(--accent)}
+.brand .tag{color:var(--muted);font-weight:600}
+.file{font:600 15px/1.3 var(--mono);color:#e2e8f0;word-break:break-all}
+.meta{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 22px}
+.chip{
+  display:inline-flex;gap:6px;align-items:baseline;padding:4px 10px;border-radius:999px;
+  background:var(--panel);border:1px solid var(--line);color:#cbd5e1;font-size:12.5px;
+}
+.chip b{color:var(--dim);font-weight:600;text-transform:uppercase;font-size:10.5px;
+  letter-spacing:.08em}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;
+  margin:0 0 16px}
+.card{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--dim);
+  border-radius:10px;padding:14px 16px}
+.card .num{display:block;font:700 26px/1.1 var(--mono);color:#f8fafc}
+.card .lbl{display:block;margin-top:4px;color:var(--muted);font-size:12px;
+  letter-spacing:.04em;text-transform:uppercase}
+.card.c-error{border-left-color:var(--error)}.card.c-error .num{color:var(--error)}
+.card.c-warn{border-left-color:var(--warn)}.card.c-warn .num{color:var(--warn)}
+.card.c-info{border-left-color:var(--info)}.card.c-info .num{color:var(--info)}
+.card.c-total{border-left-color:var(--accent)}.card.c-total .num{color:var(--accent)}
+.card.c-fix{border-left-color:var(--ok)}.card.c-fix .num{color:var(--ok)}
+.dist{display:flex;height:10px;border-radius:999px;overflow:hidden;background:#0d1420;
+  border:1px solid var(--line);margin:0 0 8px}
+.dist .seg{display:block;min-width:0}
+.seg.sev-error{background:var(--error)}
+.seg.sev-warn{background:var(--warn)}
+.seg.sev-info{background:var(--info)}
+.toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:22px 0 14px}
+.filters{display:flex;gap:6px;flex-wrap:wrap}
+.filters button,.fixable{
+  font:600 12.5px/1 var(--sans);color:#cbd5e1;background:var(--panel);
+  border:1px solid var(--line);border-radius:8px;padding:8px 11px;cursor:pointer;
+}
+.filters button:hover,.fixable:hover{border-color:var(--line2);background:#162033}
+.filters button.on{border-color:var(--accent);color:#fff;background:#0f2430}
+.filters button .n{margin-left:7px;color:var(--dim);font-family:var(--mono)}
+.filters button.on .n{color:var(--accent)}
+.fixable{display:inline-flex;align-items:center;gap:7px}
+.fixable input{accent-color:var(--ok);margin:0}
+.fixable .n{color:var(--dim);font-family:var(--mono)}
+#q{
+  flex:1 1 220px;min-width:180px;font:13px/1.2 var(--sans);color:#e2e8f0;
+  background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:9px 12px;
+}
+#q::placeholder{color:var(--dim)}
+#q:focus{outline:none;border-color:var(--accent)}
+.count-note{color:var(--muted);font-size:12.5px;margin:0 0 10px}
+.hint{
+  display:flex;flex-wrap:wrap;gap:8px;align-items:baseline;background:#0d1a20;
+  border:1px solid #17323b;border-radius:10px;padding:11px 14px;margin:0 0 14px;
+  color:#cbd5e1;font-size:12.5px;
+}
+.hint b{color:var(--ok);font-weight:600;text-transform:uppercase;font-size:10.5px;
+  letter-spacing:.09em}
+.hint code{font-family:var(--mono);color:#e2e8f0}
+ol.findings{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:9px}
+.finding{
+  background:var(--panel2);border:1px solid var(--line);border-left:3px solid var(--dim);
+  border-radius:10px;padding:12px 15px;
+}
+.finding.sev-error{border-left-color:var(--error)}
+.finding.sev-warn{border-left-color:var(--warn)}
+.finding.sev-info{border-left-color:var(--info)}
+.finding .head{display:flex;flex-wrap:wrap;align-items:baseline;gap:10px}
+.badge{
+  font:700 10.5px/1 var(--sans);letter-spacing:.09em;padding:4px 7px;border-radius:5px;
+  border:1px solid currentColor;
+}
+.badge.sev-error{color:var(--error)}
+.badge.sev-warn{color:var(--warn)}
+.badge.sev-info{color:var(--info)}
+.finding .code{font:700 13px/1 var(--mono);color:var(--accent)}
+.finding .msg{flex:1 1 280px;min-width:200px;color:#e2e8f0;font-family:var(--mono);
+  font-size:12.8px}
+.finding .n{color:var(--muted);font:600 12px/1 var(--mono);white-space:nowrap}
+.finding .fix{
+  color:var(--ok);font:600 10.5px/1 var(--sans);letter-spacing:.08em;
+  border:1px solid rgba(74,222,128,.4);border-radius:5px;padding:4px 6px;
+}
+.finding details{margin:9px 0 0}
+.finding summary{cursor:pointer;color:var(--muted);font-size:12px;outline:none}
+.finding summary:hover{color:#cbd5e1}
+.finding ul{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;
+  gap:5px}
+.finding li{display:flex;gap:10px;align-items:baseline;font:12.5px/1.5 var(--mono);
+  color:#cbd5e1}
+.finding li .ln{flex:0 0 72px;color:var(--dim)}
+.finding li code{color:#cbd5e1;word-break:break-word}
+.empty{
+  border:1px dashed var(--line2);border-radius:10px;padding:26px;text-align:center;
+  color:var(--muted)
+}
+.clean{
+  display:flex;align-items:center;gap:14px;background:var(--panel);
+  border:1px solid rgba(74,222,128,.35);border-radius:12px;padding:22px 24px;
+  margin:8px 0 22px;
+}
+.clean .mark{font:700 22px/1 var(--mono);color:var(--ok)}
+.clean .t{font-size:16px;color:#f8fafc;font-weight:600}
+.clean .s{color:var(--muted);font-size:13px}
+.notes{margin:16px 0 0;padding:0;list-style:none}
+.notes li{color:var(--muted);font-size:12.5px;padding:3px 0}
+.notes li:before{content:"note  ";color:var(--dim);font-family:var(--mono)}
+details.rules{margin:26px 0 0;border-top:1px solid var(--line);padding-top:16px}
+details.rules summary{cursor:pointer;color:var(--muted);font-size:12.5px}
+details.rules summary:hover{color:#cbd5e1}
+table.grid{width:100%;border-collapse:collapse;margin-top:12px;font-size:12.8px}
+table.grid th{text-align:left;color:var(--dim);font:600 10.5px/1.2 var(--sans);
+  letter-spacing:.09em;text-transform:uppercase;padding:8px 10px;
+  border-bottom:1px solid var(--line)}
+table.grid td{padding:9px 10px;border-bottom:1px solid #162033;vertical-align:top}
+table.grid tr:last-child td{border-bottom:none}
+table.grid td.k{color:var(--muted);white-space:nowrap}
+table.grid code{color:#cbd5e1;white-space:pre-wrap;word-break:break-word}
+footer{margin-top:30px;padding-top:14px;border-top:1px solid var(--line);color:var(--dim);
+  font:12px/1.5 var(--mono);display:flex;flex-wrap:wrap;gap:6px 16px}
+</style>
+</head>
+<body>
+<div class="page">
+<header class="top"><div class="brand">csv-surgeon <span class="dot">::</span> <span class="tag">lint report</span></div><div class="file">examples/messy.csv</div></header>
+<div class="meta"><span class="chip"><b>rows</b> 8</span><span class="chip"><b>columns</b> 6</span><span class="chip"><b>encoding</b> utf-8 with BOM</span><span class="chip"><b>delimiter</b> ;</span><span class="chip"><b>newlines</b> mixed</span></div>
+<section class="cards"><div class="card c-error"><span class="num">2</span><span class="lbl">errors</span></div><div class="card c-warn"><span class="num">7</span><span class="lbl">warnings</span></div><div class="card c-info"><span class="num">2</span><span class="lbl">info</span></div><div class="card c-total"><span class="num">24</span><span class="lbl">instances</span></div><div class="card c-fix"><span class="num">6</span><span class="lbl">fixable findings</span></div></section>
+<div class="dist" role="img" aria-label="2 errors, 7 warnings, 2 info"><span class="seg sev-error" style="flex:0.1818 0 0"></span><span class="seg sev-warn" style="flex:0.6364 0 0"></span><span class="seg sev-info" style="flex:0.1818 0 0"></span></div>
+<section class="toolbar"><div class="filters" role="group" aria-label="Filter by severity"><button type="button" data-filter="all" class="on" aria-pressed="true">All<span class="n">11</span></button><button type="button" data-filter="error" aria-pressed="false">Error<span class="n">2</span></button><button type="button" data-filter="warn" aria-pressed="false">Warn<span class="n">7</span></button><button type="button" data-filter="info" aria-pressed="false">Info<span class="n">2</span></button></div><label class="fixable"><input type="checkbox" id="fixable">Fixable only<span class="n">6</span></label><input type="search" id="q" placeholder="Filter by rule, column or text" aria-label="Filter findings by text"></section><p class="count-note">showing <b id="shown">11</b> of 11 findings</p>
+<ol class="findings" id="results"><li class="finding sev-error" data-severity="error" data-fixable="0" data-search="cs003 error 1 rfc 4180 quote violation(s) 8" id="f0"><div class="head"><span class="badge sev-error">ERROR</span><span class="code">CS003</span><span class="msg">1 RFC 4180 quote violation(s)</span><span class="n">1 instance</span></div><details class="examples" open><summary>1 example</summary><ul><li><span class="ln">line 8</span><code>column customer: quote character inside an unquoted field</code></li></ul></details></li><li class="finding sev-error" data-severity="error" data-fixable="0" data-search="cs004 error 1 of 8 data rows have the wrong field count 9" id="f1"><div class="head"><span class="badge sev-error">ERROR</span><span class="code">CS004</span><span class="msg">1 of 8 data rows have the wrong field count</span><span class="n">1 instance</span></div><details class="examples" open><summary>1 example</summary><ul><li><span class="ln">line 9</span><code>3 fields, header has 6</code></li></ul></details></li><li class="finding sev-warn" data-severity="warn" data-fixable="1" data-search="cs001 warn 1 duplicate header name(s) 1" id="f2"><div class="head"><span class="badge sev-warn">WARN</span><span class="code">CS001</span><span class="msg">1 duplicate header name(s)</span><span class="n">1 instance</span><span class="fix">FIXABLE</span></div><details class="examples" open><summary>1 example</summary><ul><li><span class="ln">line 1</span><code>columns 5 and 6 are both &#x27;status&#x27;</code></li></ul></details></li><li class="finding sev-warn" data-severity="warn" data-fixable="1" data-search="cs006 warn mixed line endings: 9 crlf, 1 lf" id="f3"><div class="head"><span class="badge sev-warn">WARN</span><span class="code">CS006</span><span class="msg">mixed line endings: 9 CRLF, 1 LF</span><span class="n">1 instance</span><span class="fix">FIXABLE</span></div></li><li class="finding sev-warn" data-severity="warn" data-fixable="1" data-search="cs007 warn column 2 (customer): 1 value(s) with untrimmed whitespace customer" id="f4"><div class="head"><span class="badge sev-warn">WARN</span><span class="code">CS007</span><span class="msg">column 2 (customer): 1 value(s) with untrimmed whitespace</span><span class="n">1 instance</span><span class="fix">FIXABLE</span></div></li><li class="finding sev-warn" data-severity="warn" data-fixable="1" data-search="cs008 warn column 2 (customer): 1 value(s) contain zero-width characters customer" id="f5"><div class="head"><span class="badge sev-warn">WARN</span><span class="code">CS008</span><span class="msg">column 2 (customer): 1 value(s) contain zero-width characters</span><span class="n">1 instance</span><span class="fix">FIXABLE</span></div></li><li class="finding sev-warn" data-severity="warn" data-fixable="0" data-search="cs010 warn column 3 (order_date): 3 date formats (dmy_slash_or_mdy x1, iso x6, mon_name x1) order_date" id="f6"><div class="head"><span class="badge sev-warn">WARN</span><span class="code">CS010</span><span class="msg">column 3 (order_date): 3 date formats (DMY_SLASH_OR_MDY x1, ISO x6, MON_NAME x1)</span><span class="n">8 instances</span></div></li><li class="finding sev-warn" data-severity="warn" data-fixable="0" data-search="cs011 warn column 4 (amount): conflicting decimal conventions (dot_decimal, dot_thousands, comma_thousands) amount" id="f7"><div class="head"><span class="badge sev-warn">WARN</span><span class="code">CS011</span><span class="msg">column 4 (amount): conflicting decimal conventions (dot_decimal, dot_thousands, comma_thousands)</span><span class="n">7 instances</span></div></li><li class="finding sev-warn" data-severity="warn" data-fixable="1" data-search="cs012 warn 1 duplicate row(s) of 8 10" id="f8"><div class="head"><span class="badge sev-warn">WARN</span><span class="code">CS012</span><span class="msg">1 duplicate row(s) of 8</span><span class="n">1 instance</span><span class="fix">FIXABLE</span></div><details class="examples" open><summary>1 example</summary><ul><li><span class="ln">line 10</span><code>1001 | Acme Corp | 2024-01-02 | $1,234.50 | shipped | shipp…</code></li></ul></details></li><li class="finding sev-info" data-severity="info" data-fixable="1" data-search="cs005 info file starts with a utf-8 with bom byte order mark 1" id="f9"><div class="head"><span class="badge sev-info">INFO</span><span class="code">CS005</span><span class="msg">file starts with a utf-8 with BOM byte order mark</span><span class="n">1 instance</span><span class="fix">FIXABLE</span></div></li><li class="finding sev-info" data-severity="info" data-fixable="0" data-search="cs013 info 1 record(s) contain an embedded newline 6" id="f10"><div class="head"><span class="badge sev-info">INFO</span><span class="code">CS013</span><span class="msg">1 record(s) contain an embedded newline</span><span class="n">1 instance</span></div><details class="examples" open><summary>1 example</summary><ul><li><span class="ln">line 6</span><code>record spans lines 6-7</code></li></ul></details></li></ol>
+<p class="hint"><b>next step</b><span>Apply the 6 safe fix(es) with</span><code>csv-surgeon repair examples/messy.csv --fix all --out clean.csv</code></p>
+<p class="empty" id="empty" hidden>No findings match the current filter.</p>
+<details class="rules"><summary>Rule reference (15 rules)</summary><table class="grid"><thead><tr><th>code</th><th>severity</th><th>fixable</th><th>check</th></tr></thead><tbody><tr><td class="k"><code>CS001</code></td><td class="k">warn</td><td class="k">yes</td><td>Two columns share a name after trimming; tools silently shadow one of them.</td></tr><tr><td class="k"><code>CS002</code></td><td class="k">warn</td><td class="k">yes</td><td>A header cell is empty or has leading/trailing whitespace.</td></tr><tr><td class="k"><code>CS003</code></td><td class="k">error</td><td class="k">no</td><td>A quote appears inside an unquoted field, or text follows a closing quote.</td></tr><tr><td class="k"><code>CS004</code></td><td class="k">error</td><td class="k">no</td><td>A data row has a different field count than the header.</td></tr><tr><td class="k"><code>CS005</code></td><td class="k">info</td><td class="k">yes</td><td>A UTF-8/UTF-16 BOM prefixes the file; some parsers leak it into column 1.</td></tr><tr><td class="k"><code>CS006</code></td><td class="k">info</td><td class="k">yes</td><td>CRLF or a mix of CRLF/LF/CR endings; normalising keeps diffs stable.</td></tr><tr><td class="k"><code>CS007</code></td><td class="k">warn</td><td class="k">yes</td><td>Values only match after trimming, which breaks joins and group-bys.</td></tr><tr><td class="k"><code>CS008</code></td><td class="k">warn</td><td class="k">yes</td><td>Zero-width spaces, joiners and soft hyphens invisible in Excel.</td></tr><tr><td class="k"><code>CS009</code></td><td class="k">error</td><td class="k">yes</td><td>C0/DEL control bytes that break terminals, JSON and most loaders.</td></tr><tr><td class="k"><code>CS010</code></td><td class="k">warn</td><td class="k">no</td><td>More than one date spelling in the same column, e.g. ISO and DMY.</td></tr><tr><td class="k"><code>CS011</code></td><td class="k">warn</td><td class="k">no</td><td>Thousands/decimal separators that differ between locales, or 1.234 style values.</td></tr><tr><td class="k"><code>CS012</code></td><td class="k">warn</td><td class="k">yes</td><td>Rows whose fields are byte-identical to an earlier row.</td></tr><tr><td class="k"><code>CS013</code></td><td class="k">info</td><td class="k">no</td><td>Legal CSV, but it breaks line-oriented tools such as awk and grep.</td></tr><tr><td class="k"><code>CS014</code></td><td class="k">warn</td><td class="k">yes</td><td>Visually identical text stored as NFC in one row and NFD in another.</td></tr><tr><td class="k"><code>CS015</code></td><td class="k">info</td><td class="k">no</td><td>Distinct values that collapse to the same key after case/space folding.</td></tr></tbody></table></details>
+<script>(function(){var items=[].slice.call(document.querySelectorAll('.finding'));var btns=[].slice.call(document.querySelectorAll('[data-filter]'));var q=document.getElementById('q'),fix=document.getElementById('fixable');var shown=document.getElementById('shown'),empty=document.getElementById('empty');var sev='all';function apply(){var term=(q&&q.value?q.value:'').trim().toLowerCase();var onlyFix=!!(fix&&fix.checked);var n=0;items.forEach(function(el){var ok=(sev==='all'||el.getAttribute('data-severity')===sev)&&(!onlyFix||el.getAttribute('data-fixable')==='1')&&(!term||el.getAttribute('data-search').indexOf(term)!==-1);el.hidden=!ok;if(ok){n++;}});if(shown){shown.textContent=String(n);}if(empty){empty.hidden=(n!==0||items.length===0);}}btns.forEach(function(b){b.addEventListener('click',function(){sev=b.getAttribute('data-filter');btns.forEach(function(x){x.classList.toggle('on',x===b);x.setAttribute('aria-pressed',x===b?'true':'false');});apply();});});if(q){q.addEventListener('input',apply);}if(fix){fix.addEventListener('change',apply);}apply();})();</script>
+<footer><span>csv-surgeon 1.1.0</span><span>lint report</span><span>self-contained: no network requests</span></footer>
+</div>
+</body>
+</html>

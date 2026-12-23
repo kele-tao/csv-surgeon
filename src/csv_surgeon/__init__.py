@@ -11,11 +11,13 @@ Public entry points:
 * :func:`csv_surgeon.profile.profile` - per-column profiling.
 * :func:`csv_surgeon.repair.repair` - the safe repair pipeline.
 * :func:`csv_surgeon.export.write_json` / :func:`csv_surgeon.export.write_sql`.
+* :func:`csv_surgeon.report.render_lint_html` /
+  :func:`csv_surgeon.report.render_profile_html` - self-contained HTML reports.
 """
 
 from __future__ import annotations
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 __all__ = ["CsvSurgeonError", "__version__"]
 
 

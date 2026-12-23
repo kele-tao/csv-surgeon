@@ -7,12 +7,17 @@
 [![CI](https://github.com/kele-tao/csv-surgeon/actions/workflows/ci.yml/badge.svg)](https://github.com/kele-tao/csv-surgeon/actions/workflows/ci.yml)
 ![python](https://img.shields.io/badge/python-3.10%2B-blue)
 ![license](https://img.shields.io/badge/license-MIT-green)
-![tests](https://img.shields.io/badge/tests-145%20passing-brightgreen)
+![tests](https://img.shields.io/badge/tests-170%20passing-brightgreen)
 ![deps](https://img.shields.io/badge/runtime%20deps-0-brightgreen)
 
 ![csv-surgeon lint output](docs/screenshot.png)
 
 ![csv-surgeon profile output](docs/screenshot-profile.png)
+
+![csv-surgeon HTML report](docs/screenshot-report.png)
+
+The third screenshot is `lint --html`: one self-contained, filterable file
+(real output for the bundled example: [docs/sample-report.html](docs/sample-report.html)).
 
 ## The problem
 
@@ -20,11 +25,10 @@ A CSV that Excel saved is rarely the CSV your loader expects. It starts with a
 byte order mark that becomes part of the first column name. It uses `;` because
 the machine is German, and `1.234,56` because so is the accountant. One customer
 name has a zero-width space in it, so the join silently drops a row. Two rows are
-ragged, one quote is stray, and the same order appears twice.
-
-None of this raises an error. It produces a dashboard that is quietly wrong.
-`csv-surgeon` audits the file against 15 documented rule codes, profiles every
-column, and repairs only what can be repaired without inventing data.
+ragged, one quote is stray, and the same order appears twice. None of this raises
+an error; it produces a dashboard that is quietly wrong. `csv-surgeon` audits the
+file against 15 documented rule codes, profiles every column, and repairs only
+what can be repaired without inventing data.
 
 ## What it does
 
@@ -41,6 +45,9 @@ column, and repairs only what can be repaired without inventing data.
 - **`to-json`** / **`to-sql`** - streaming export, with column-wide SQL type
   inference (`INTEGER`, `DOUBLE PRECISION`, `DATE`, `TIMESTAMP`, `TEXT`) and
   batched `INSERT`s.
+- **`--html report.html`** - `lint` and `profile` also write a self-contained
+  HTML report: severity cards, a distribution bar, severity and fixable-only
+  filters, a live search, collapsible examples and the rule reference.
 - **`rules`** - the rule reference as a table or as JSON.
 
 Everything is stdlib-only, streams in constant memory, and produces byte-identical
@@ -53,10 +60,7 @@ Not on PyPI yet - install from source:
 ```bash
 git clone https://github.com/kele-tao/csv-surgeon
 cd csv-surgeon
-pip install -e .
-
-# or with the development tooling (pytest, ruff)
-pip install -e ".[dev]"
+pip install -e .           # the CLI; install ".[dev]" instead for pytest and ruff
 ```
 
 Requires Python 3.10 or newer. No runtime dependencies.
@@ -69,58 +73,44 @@ Requires Python 3.10 or newer. No runtime dependencies.
 $ python -m csv_surgeon lint examples/messy.csv
 
   csv-surgeon lint  examples/messy.csv
+  ────────────────────────────────────────────────────────────────────────────────
 
-  rows        8
-  columns     6
-  encoding    utf-8 with BOM
-  delimiter   semicolon
-  newlines    mixed
+  rows 8 · columns 6 · encoding utf-8 with BOM · delimiter semicolon · newlines mixed
 
-  SEVERITY  RULE   INSTANCES  FINDING
-  ERROR     CS003  -          1 RFC 4180 quote violation(s)
-            line 8  column customer: quote character inside an unquoted field
-  ERROR     CS004  -          1 of 8 data rows have the wrong field count
-            line 9  3 fields, header has 6
-  WARN      CS001  -          1 duplicate header name(s)
-            line 1  columns 5 and 6 are both 'status'
-  WARN      CS006  -          mixed line endings: 9 CRLF, 1 LF
-  WARN      CS007  -          column 2 (customer): 1 value(s) with untrimmed whitespace
-  WARN      CS008  -          column 2 (customer): 1 value(s) contain zero-width characters
-  WARN      CS010  x8         column 3 (order_date): 3 date formats (DMY_SLASH_OR_MDY x1, ISO x6, MON_NAME x1)
-  WARN      CS011  x7         column 4 (amount): conflicting decimal conventions (dot_decimal, dot_thousands, comma_thousands)
-  WARN      CS012  -          1 duplicate row(s) of 8
-            line 10  1001 | Acme Corp | 2024-01-02 | $1,234.50 | shipped | shipp...
-  INFO      CS005  -          file starts with a utf-8 with BOM byte order mark
-  INFO      CS013  -          1 record(s) contain an embedded newline
-            line 6  record spans lines 6-7
+  SEVERITY  RULE   COUNT  FINDING
+  ────────  ─────  ─────  ────────────────────────────────────────────────────────
+  ● ERROR   CS003      1  1 RFC 4180 quote violation(s)
+                          └ line 8  column customer: quote character inside an unquoted field
+  ● ERROR   CS004      1  1 of 8 data rows have the wrong field count
+                          └ line 9  3 fields, header has 6
+  ● WARN    CS001      1  1 duplicate header name(s)
+                          └ line 1  columns 5 and 6 are both 'status'
+  ● WARN    CS006      1  mixed line endings: 9 CRLF, 1 LF
+  ● WARN    CS007      1  column 2 (customer): 1 value(s) with untrimmed whitespace
+  ● WARN    CS008      1  column 2 (customer): 1 value(s) contain zero-width characters
+  ● WARN    CS010      8  column 3 (order_date): 3 date formats (DMY_SLASH_OR_MDY x1, ISO x6, MON_NAME x1)
+  ● WARN    CS011      7  column 4 (amount): conflicting decimal conventions (dot_decimal, dot_thousands, comma_thousands)
+  ● WARN    CS012      1  1 duplicate row(s) of 8
+                          └ line 10  1001 | Acme Corp | 2024-01-02 | $1,234.50 | shipped | shipp…
+  ● INFO    CS005      1  file starts with a utf-8 with BOM byte order mark
+  ● INFO    CS013      1  1 record(s) contain an embedded newline
+                          └ line 6  record spans lines 6-7
 
+  ────────────────────────────────────────────────────────────────────────────────
   2 error   7 warn   2 info   24 instances in 8 rows
-  next: run repair with --fix for the 6 fixable rule(s)
+  ███████▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓░░░░░░░░
+  next: run repair with --fix to apply the 6 fixable finding(s)
 ```
 
-The same data as JSON, for a dashboard or a CI artefact:
+The block above is the `--no-color` rendering; on a terminal the severity dots,
+rule codes and summary bar are coloured. Without colour the bar falls back to
+three shades so the split survives a monochrome log, example lines hang off their
+finding with a `└` branch, and the bar is proportional to the error/warn/info
+counts.
 
-```console
-$ python -m csv_surgeon lint examples/messy.csv --json | head -18
-{
-  "path": "examples/messy.csv",
-  "encoding": "utf-8 with BOM",
-  "delimiter": ";",
-  "newlines": "mixed",
-  "rows": 8,
-  "columns": 6,
-  "counts": {
-    "error": 2,
-    "warn": 7,
-    "info": 2,
-    "instances": 24
-  },
-  "findings": [
-    {
-      "code": "CS003",
-      "severity": "error",
-...
-```
+Add `--json` and the same findings come out as one JSON object (`path`,
+`counts`, `header`, `findings[]` with line, column, count and examples) for a
+dashboard or a CI artefact.
 
 ### 2. Understand a column before you load it
 
@@ -128,26 +118,36 @@ $ python -m csv_surgeon lint examples/messy.csv --json | head -18
 $ python -m csv_surgeon profile examples/messy.csv --top 3
 
   csv-surgeon profile  examples/messy.csv
-  8 rows, 6 columns
+  ────────────────────────────────────────────────────────────────────────
+  8 rows · 6 columns
 
-  1. order_id   type int   distinct 7
+  1. order_id   type int · distinct 7
       mix     int 8
       range   1001 .. 1007
       top     1001 x2, 1002 x1, 1003 x1
       longest 4 chars  1001
 
-  2. customer   type text   distinct 7
+  2. customer   type text · distinct 7
       mix     text 8
       range    Globex  .. Vandelay
       top     Acme Corp x2,  Globex  x1, Hooli\nLabs x1
-      longest 13 chars  UmbrellaCorp
+      longest 13 chars  Umbrella​Corp
 
-  4. amount   type currency   distinct 6
+  3. order_date   type date · distinct 7
+      mix     date 8
+      range   2024-01-02 .. 2024-01-08
+      top     2024-01-02 x2, 02/01/2024 x1, 2024-01-04 x1
+      longest 10 chars  2024-01-02
+
+  4. amount   type currency · distinct 6
       mix     currency 6, float 1
-      range   $0.00 .. EUR 1.234,56
+      range   $0.00 .. €1.234,56
       top     $1,234.50 x2, $0.00 x1, $42.00 x1
       longest 9 chars  $1,234.50
 ```
+
+The type is colour-coded by family (numbers cyan, dates magenta, booleans
+yellow); what follows is columns 5 and 6, both called `status`.
 
 ### 3. Repair, review the diff, ship it
 
@@ -158,9 +158,12 @@ original file. This is the real output for the bundled example:
 $ python -m csv_surgeon repair examples/messy.csv --fix all --out clean.csv --log change-log.json
 
   csv-surgeon repair  examples/messy.csv  (writing clean.csv)
+  ────────────────────────────────────────────────────────────────────────
   fixes: bom, newline, header, trim, zero-width, control, quotes, blank-rows, dedupe
 
+  ───────────────────
   CHANGE      COUNT
+  ────────────  ───────
   bom             1
   dedupe          1
   header          1
@@ -169,9 +172,10 @@ $ python -m csv_surgeon repair examples/messy.csv --fix all --out clean.csv --lo
   trim            1
   zero-width      1
 
-  line 1     header      order_id | customer | order_date | amount | status | status -> order_id | ... | status_2
-  line 3     trim        1002 |  Globex  | 02/01/2024 | $99.00 | pending | pending -> 1002 | Globex | ...
-  line 5     zero-width  1004 | UmbrellaCorp | 2024-01-04 | 1,234.56 | cancelled | ...
+  line 1     header      order_id | customer | order_date | amount | status | status → order_id | customer | order_date | amount | status | status_2
+  line 3     trim        1002 |  Globex  | 02/01/2024 | $99.00 | pending | pending → 1002 | Globex | 02/01/2024 | $99.00 | pending | pending
+  line 5     zero-width  1004 | Umbrella​Corp | 2024-01-04 | 1,234.56 | cancelled | … → 1004 | UmbrellaCorp | 2024-01-04 | 1,234.56 | cancelled | c…
+  line 10    dedupe      1001 | Acme Corp | 2024-01-02 | $1,234.50 | shipped | shipp…
 
   wrote clean.csv (7 rows)
 ```
@@ -202,7 +206,25 @@ Note what did **not** change: the delimiter stayed `;`, the date strings and the
 `EUR 1.234,56` amount were left exactly as they were. Deciding that `02/01/2024`
 means 2 January requires a decision about the file's locale, and `repair` does
 not guess. `lint` reports it as `CS010`; rewriting dates is on the roadmap.
-### 4. Export
+### 4. Share a report instead of a terminal
+
+`--html FILE` exists on `lint` and `profile`: it writes the same data as one
+standalone HTML document and still prints the terminal report.
+
+```console
+$ python -m csv_surgeon lint examples/messy.csv --html report.html
+wrote report.html (html report)
+<the same table as above>
+```
+
+Open it in a browser and you get severity cards, a stacked distribution bar,
+filter buttons (`All 11` / `Error 2` / `Warn 7` / `Info 2`), a *fixable only*
+toggle, a live text search, collapsible examples and the rule reference. CSS and
+JavaScript are inline and nothing is requested from the network, so it opens
+offline. The screenshot at the top of this page is
+[docs/sample-report.html](docs/sample-report.html) rendered by a browser.
+
+### 5. Export
 
 ```console
 $ python -m csv_surgeon to-sql examples/messy.csv --table orders
@@ -265,6 +287,8 @@ flowchart LR
     H --> K[repair writer / JSON / SQL]
     I --> L[aggregated findings]
     J --> M[column statistics]
+    L --> N[terminal table / JSON / HTML report]
+    M --> O[terminal cards / JSON / HTML report]
 ```
 
 **The parser is the product.** Python's `csv` module is fast and correct, but it
@@ -286,19 +310,23 @@ pure function of a cell: strip a BOM, normalise line endings, trim, drop invisib
 characters, re-emit canonical quoting, remove rows that are byte-identical to an
 earlier row. Nothing that requires knowing what the data *means* is repaired.
 
+**One report, three renderers.** `LintReport` and `ProfileReport` are the only
+facts; the terminal view, `--json` and `--html` all render those dataclasses. The
+HTML page escapes every value that came from the file and inlines its CSS and JS.
+
 ## Design decisions
 
 1. **Stdlib only, and a hand-written parser.** `pandas.read_csv` would solve 60%
-   of this in one line and then hide the other 40%: it does not report line
-   numbers, it cannot tell you that row 8 has a stray quote, and importing it
-   costs 40 MB and a second of start-up. `csv` stays fast for the common case:
-   any physical line without a quote is split directly, and only quoted or
-   multi-line records go through the state machine.
+   of this in one line and hide the other 40%: it does not report line numbers,
+   it cannot tell you that row 8 has a stray quote, and importing it costs 40 MB
+   and a second of start-up. `csv` stays fast for the common case: a physical line
+   without a quote is split directly; only quoted or multi-line records go through
+   the state machine.
 2. **Aggregate findings, cap the indexes.** A 10-million-row export must not
    produce 10 million findings or a 2 GB set of hashes. Findings are aggregated
    per (rule, column) with up to five examples; the duplicate index stops at
    200,000 rows and the distinct index at 50,000 values, and the report says so
-   explicitly rather than quietly returning a wrong number.
+   instead of quietly returning a wrong number.
 3. **Dry run by default, never overwrite.** `repair` writes nothing without
    `--out`, refuses to write onto its own input, preserves the input delimiter,
    and records every change in a JSON log. A data-cleaning tool that surprises
@@ -325,8 +353,8 @@ python benchmarks/run.py --mb 250            # memory flatness check
 ```
 
 Honest caveat: 1.5 MB/s is slow next to a C parser, because every cell is
-classified (date? number? which date format?). `profile` is the slowest command
-because it keeps distinct-value and near-duplicate indexes.
+classified (date? number? which date format?). `profile` is slowest of all: it
+keeps distinct-value and near-duplicate indexes.
 
 ## Comparison
 
@@ -338,6 +366,7 @@ because it keeps distinct-value and near-duplicate indexes.
 | Mixed date formats in a column | reported (`CS010`) | no | parsed or `object` |
 | Repairs with a change log and a dry run | yes | `csvclean` fixes field counts only | no |
 | Streaming constant memory | yes | yes | no (`read_csv` is whole-file) |
+| Self-contained HTML report (filters, search, offline) | yes (`--html`) | no | no |
 | Dependencies | none | many | numpy + pandas (~40 MB) |
 | Column profiling | yes | `csvstat` (better: quartiles, type inference) | yes (best) |
 
@@ -354,9 +383,10 @@ where exactly, and what may I safely change.
 2. **Ragged-row repair with a schema contract** - pad or reject, never guess which
    column was dropped.
 3. **JSONL input** through an optional extra, keeping the core stdlib-only.
-4. **HTML report** rendered from `--json`, for people who will not read a terminal.
-5. **Multi-file / directory linting** with a per-repository summary (the CLI is
+4. **Multi-file / directory linting** with a per-repository summary (the CLI is
    single-file today).
+5. **SARIF output** for GitHub code scanning, so a finding shows up on the pull
+   request that introduced it.
 
 ## Exit codes
 

@@ -7,12 +7,17 @@
 [![CI](https://github.com/kele-tao/csv-surgeon/actions/workflows/ci.yml/badge.svg)](https://github.com/kele-tao/csv-surgeon/actions/workflows/ci.yml)
 ![python](https://img.shields.io/badge/python-3.10%2B-blue)
 ![license](https://img.shields.io/badge/license-MIT-green)
-![tests](https://img.shields.io/badge/tests-145%20passing-brightgreen)
+![tests](https://img.shields.io/badge/tests-170%20passing-brightgreen)
 ![deps](https://img.shields.io/badge/runtime%20deps-0-brightgreen)
 
 ![csv-surgeon lint output](docs/screenshot.png)
 
 ![csv-surgeon profile output](docs/screenshot-profile.png)
+
+![csv-surgeon HTML 报告](docs/screenshot-report.png)
+
+第三张截图是 `lint --html` 的产物：一个可筛选的自包含文件（仓库里自带示例的
+真实产物：[docs/sample-report.html](docs/sample-report.html)）。
 
 ## 问题
 
@@ -38,6 +43,10 @@ Excel 存出来的 CSV，很少是加载器期望的那种 CSV。它开头带一
   规范化引号、空行、重复行）。默认 dry run，每一处改动都写进机器可读的 JSON 变更日志。
 - **`to-json`** / **`to-sql`** —— 流式导出，按整列推断 SQL 类型
   （`INTEGER`、`DOUBLE PRECISION`、`DATE`、`TIMESTAMP`、`TEXT`），并批量 `INSERT`。
+- **`--html report.html`** —— `lint` 和 `profile` 还能额外写出一份自包含的
+  HTML 报告：严重级别卡片、分布条、按级别与「仅可修复」筛选、实时搜索、
+  可折叠样例和规则参考。CSS 与 JS 全部内联，不发任何网络请求，相同输入产物
+  逐字节一致。
 - **`rules`** —— 以表格或 JSON 形式输出规则参考。
 
 全部只用标准库，常量内存流式处理，相同输入产生逐字节一致的输出。
@@ -65,58 +74,41 @@ pip install -e ".[dev]"
 $ python -m csv_surgeon lint examples/messy.csv
 
   csv-surgeon lint  examples/messy.csv
+  ────────────────────────────────────────────────────────────────────────────────
 
-  rows        8
-  columns     6
-  encoding    utf-8 with BOM
-  delimiter   semicolon
-  newlines    mixed
+  rows 8 · columns 6 · encoding utf-8 with BOM · delimiter semicolon · newlines mixed
 
-  SEVERITY  RULE   INSTANCES  FINDING
-  ERROR     CS003  -          1 RFC 4180 quote violation(s)
-            line 8  column customer: quote character inside an unquoted field
-  ERROR     CS004  -          1 of 8 data rows have the wrong field count
-            line 9  3 fields, header has 6
-  WARN      CS001  -          1 duplicate header name(s)
-            line 1  columns 5 and 6 are both 'status'
-  WARN      CS006  -          mixed line endings: 9 CRLF, 1 LF
-  WARN      CS007  -          column 2 (customer): 1 value(s) with untrimmed whitespace
-  WARN      CS008  -          column 2 (customer): 1 value(s) contain zero-width characters
-  WARN      CS010  x8         column 3 (order_date): 3 date formats (DMY_SLASH_OR_MDY x1, ISO x6, MON_NAME x1)
-  WARN      CS011  x7         column 4 (amount): conflicting decimal conventions (dot_decimal, dot_thousands, comma_thousands)
-  WARN      CS012  -          1 duplicate row(s) of 8
-            line 10  1001 | Acme Corp | 2024-01-02 | $1,234.50 | shipped | shipp...
-  INFO      CS005  -          file starts with a utf-8 with BOM byte order mark
-  INFO      CS013  -          1 record(s) contain an embedded newline
-            line 6  record spans lines 6-7
+  SEVERITY  RULE   COUNT  FINDING
+  ────────  ─────  ─────  ────────────────────────────────────────────────────────
+  ● ERROR   CS003      1  1 RFC 4180 quote violation(s)
+                          └ line 8  column customer: quote character inside an unquoted field
+  ● ERROR   CS004      1  1 of 8 data rows have the wrong field count
+                          └ line 9  3 fields, header has 6
+  ● WARN    CS001      1  1 duplicate header name(s)
+                          └ line 1  columns 5 and 6 are both 'status'
+  ● WARN    CS006      1  mixed line endings: 9 CRLF, 1 LF
+  ● WARN    CS007      1  column 2 (customer): 1 value(s) with untrimmed whitespace
+  ● WARN    CS008      1  column 2 (customer): 1 value(s) contain zero-width characters
+  ● WARN    CS010      8  column 3 (order_date): 3 date formats (DMY_SLASH_OR_MDY x1, ISO x6, MON_NAME x1)
+  ● WARN    CS011      7  column 4 (amount): conflicting decimal conventions (dot_decimal, dot_thousands, comma_thousands)
+  ● WARN    CS012      1  1 duplicate row(s) of 8
+                          └ line 10  1001 | Acme Corp | 2024-01-02 | $1,234.50 | shipped | shipp…
+  ● INFO    CS005      1  file starts with a utf-8 with BOM byte order mark
+  ● INFO    CS013      1  1 record(s) contain an embedded newline
+                          └ line 6  record spans lines 6-7
 
+  ────────────────────────────────────────────────────────────────────────────────
   2 error   7 warn   2 info   24 instances in 8 rows
-  next: run repair with --fix for the 6 fixable rule(s)
+  ███████▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓░░░░░░░░
+  next: run repair with --fix to apply the 6 fixable finding(s)
 ```
 
-同样的数据以 JSON 输出，方便接仪表盘或留作 CI 产物：
+上面这段是 `--no-color` 下的渲染结果；在终端里严重级别的圆点、规则码和汇总条会着色。
+没有颜色时汇总条改用三种灰度块，保证在单色日志里仍能看出比例；样例行用 `└` 挂在
+所属的发现下面；汇总条长度与 error/warn/info 的条数成正比。
 
-```console
-$ python -m csv_surgeon lint examples/messy.csv --json | head -18
-{
-  "path": "examples/messy.csv",
-  "encoding": "utf-8 with BOM",
-  "delimiter": ";",
-  "newlines": "mixed",
-  "rows": 8,
-  "columns": 6,
-  "counts": {
-    "error": 2,
-    "warn": 7,
-    "info": 2,
-    "instances": 24
-  },
-  "findings": [
-    {
-      "code": "CS003",
-      "severity": "error",
-...
-```
+加 `--json` 输出的就是同一份发现的 JSON 对象（`path`、`counts`、`header`、
+带行号/列名/条数/样例的 `findings[]`），方便接仪表盘或留作 CI 产物。
 
 ### 2. 加载之前先看懂一列
 
@@ -124,26 +116,35 @@ $ python -m csv_surgeon lint examples/messy.csv --json | head -18
 $ python -m csv_surgeon profile examples/messy.csv --top 3
 
   csv-surgeon profile  examples/messy.csv
-  8 rows, 6 columns
+  ────────────────────────────────────────────────────────────────────────
+  8 rows · 6 columns
 
-  1. order_id   type int   distinct 7
+  1. order_id   type int · distinct 7
       mix     int 8
       range   1001 .. 1007
       top     1001 x2, 1002 x1, 1003 x1
       longest 4 chars  1001
 
-  2. customer   type text   distinct 7
+  2. customer   type text · distinct 7
       mix     text 8
       range    Globex  .. Vandelay
       top     Acme Corp x2,  Globex  x1, Hooli\nLabs x1
-      longest 13 chars  UmbrellaCorp
+      longest 13 chars  Umbrella​Corp
 
-  4. amount   type currency   distinct 6
+  3. order_date   type date · distinct 7
+      mix     date 8
+      range   2024-01-02 .. 2024-01-08
+      top     2024-01-02 x2, 02/01/2024 x1, 2024-01-04 x1
+      longest 10 chars  2024-01-02
+
+  4. amount   type currency · distinct 6
       mix     currency 6, float 1
-      range   $0.00 .. EUR 1.234,56
+      range   $0.00 .. €1.234,56
       top     $1,234.50 x2, $0.00 x1, $42.00 x1
       longest 9 chars  $1,234.50
 ```
+
+类型按族着色（数值青色、日期品红、布尔黄色）；后面第 5、6 列都叫 `status`。
 
 ### 3. 修复、审 diff、发出去
 
@@ -154,9 +155,12 @@ $ python -m csv_surgeon profile examples/messy.csv --top 3
 $ python -m csv_surgeon repair examples/messy.csv --fix all --out clean.csv --log change-log.json
 
   csv-surgeon repair  examples/messy.csv  (writing clean.csv)
+  ────────────────────────────────────────────────────────────────────────
   fixes: bom, newline, header, trim, zero-width, control, quotes, blank-rows, dedupe
 
+  ───────────────────
   CHANGE      COUNT
+  ────────────  ───────
   bom             1
   dedupe          1
   header          1
@@ -165,9 +169,10 @@ $ python -m csv_surgeon repair examples/messy.csv --fix all --out clean.csv --lo
   trim            1
   zero-width      1
 
-  line 1     header      order_id | customer | order_date | amount | status | status -> order_id | ... | status_2
-  line 3     trim        1002 |  Globex  | 02/01/2024 | $99.00 | pending | pending -> 1002 | Globex | ...
-  line 5     zero-width  1004 | UmbrellaCorp | 2024-01-04 | 1,234.56 | cancelled | ...
+  line 1     header      order_id | customer | order_date | amount | status | status → order_id | customer | order_date | amount | status | status_2
+  line 3     trim        1002 |  Globex  | 02/01/2024 | $99.00 | pending | pending → 1002 | Globex | 02/01/2024 | $99.00 | pending | pending
+  line 5     zero-width  1004 | Umbrella​Corp | 2024-01-04 | 1,234.56 | cancelled | … → 1004 | UmbrellaCorp | 2024-01-04 | 1,234.56 | cancelled | c…
+  line 10    dedupe      1001 | Acme Corp | 2024-01-02 | $1,234.50 | shipped | shipp…
 
   wrote clean.csv (7 rows)
 ```
@@ -198,7 +203,24 @@ $ python -m csv_surgeon repair examples/messy.csv --fix all --out clean.csv --lo
 不动。要判定 `02/01/2024` 指的是 2024 年 1 月 2 日，得先对文件所处的 locale 做一个
 决定，而 `repair` 不做这种猜测。`lint` 会把它报成 `CS010`；改写日期在路线图上。
 
-### 4. 导出
+### 4. 把报告发出去，而不是发终端截图
+
+`--html FILE` 对 `lint` 和 `profile` 都可用：它把同一份数据写成一份独立的 HTML
+文档，终端报告照常打印：
+
+```console
+$ python -m csv_surgeon lint examples/messy.csv --html report.html
+wrote report.html (html report)
+<上面那张表>
+```
+
+用浏览器打开，你会看到严重级别卡片、分布条、筛选按钮
+（`All 11` / `Error 2` / `Warn 7` / `Info 2`）、「仅可修复」开关、实时搜索、
+可折叠样例，以及规则参考。CSS 和 JavaScript 全部内联，不向网络请求任何资源，
+断网也能打开。本页顶部那张截图就是
+[docs/sample-report.html](docs/sample-report.html) 在浏览器里的样子。
+
+### 5. 导出
 
 ```console
 $ python -m csv_surgeon to-sql examples/messy.csv --table orders
@@ -260,6 +282,8 @@ flowchart LR
     H --> K[repair writer / JSON / SQL]
     I --> L[aggregated findings]
     J --> M[column statistics]
+    L --> N[terminal table / JSON / HTML report]
+    M --> O[terminal cards / JSON / HTML report]
 ```
 
 **解析器本身就是产品。** Python 的 `csv` 模块又快又正确，但它把一条记录的原始文本
@@ -276,6 +300,10 @@ NUL 奇偶校验、严格 UTF-8、windows-1252 往返检查，顺序如此是因
 **只做可证明安全的修复。** 一共九种修复，每一种都是对单个单元格的纯函数：去掉 BOM、
 统一换行符、去首尾空白、删掉不可见字符、按规范重新输出引号、删除与前面某行逐字节
 相同的行。凡是需要理解数据**含义**才能做的修复，一律不做。
+
+**一份报告，三种渲染。** `LintReport` 与 `ProfileReport` 是唯一的事实来源；终端视图、
+`--json` 和 `--html` 都是对同一批 dataclass 的渲染。HTML 页面把来自文件的每个值都做
+转义，并把 CSS 与 JavaScript 内联，因此不需要构建步骤、服务器和网络。
 
 ## 设计取舍
 
@@ -325,6 +353,7 @@ python benchmarks/run.py --mb 250            # memory flatness check
 | 一列内日期格式混用 | 报告（`CS010`） | 否 | 解析成日期或 `object` |
 | 带变更日志和 dry run 的修复 | 是 | `csvclean` 只修字段数 | 否 |
 | 流式常量内存 | 是 | 是 | 否（`read_csv` 是整文件读） |
+| 自包含 HTML 报告（筛选、搜索、离线） | 是（`--html`） | 否 | 否 |
 | 依赖 | 无 | 多 | numpy + pandas（约 40 MB） |
 | 列画像 | 是 | `csvstat`（更强：四分位数、类型推断） | 是（最强） |
 
@@ -338,8 +367,9 @@ python benchmarks/run.py --mb 250            # memory flatness check
    `02/01/2024` 就可以被规范化。这一项刻意没有放进 v1：猜错会静默污染数据。
 2. **带模式（schema）契约的错行修复** —— 补齐或拒绝，绝不去猜是哪一列丢了。
 3. **JSONL 输入**，通过可选 extra 提供，核心仍然只依赖标准库。
-4. **HTML 报告**，从 `--json` 渲染，给那些不愿意读终端的人。
-5. **多文件 / 目录级 lint**，附按仓库汇总（目前的 CLI 一次只处理一个文件）。
+4. **多文件 / 目录级 lint**，附按仓库汇总（目前的 CLI 一次只处理一个文件）。
+5. **SARIF 输出**，供 GitHub code scanning 使用，让问题直接出现在引入它的
+   pull request 上。
 
 ## 退出码
 

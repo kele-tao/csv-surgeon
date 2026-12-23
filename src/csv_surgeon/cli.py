@@ -47,9 +47,23 @@ def _readable(path: str) -> str:
     return path
 
 
+def _write_html(path: str, document: str) -> None:
+    """Write a generated HTML report to disk (UTF-8, LF newlines)."""
+    try:
+        with open(path, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(document)
+    except OSError as exc:
+        raise UsageError("cannot write " + path + ": " + str(exc.strerror)) from exc
+
+
 def cmd_lint(args: argparse.Namespace, out) -> int:
     path = _readable(args.path)
     report = lint_file(path)
+    if args.html:
+        from .report import render_lint_html
+
+        _write_html(args.html, render_lint_html(report))
+        sys.stderr.write("wrote " + args.html + " (html report)\n")
     if args.json:
         json.dump(report.as_dict(), out, indent=2, ensure_ascii=False)
         out.write("\n")
@@ -75,14 +89,16 @@ def _render_lint(report: LintReport, *, colour: bool, width: int = 100) -> str:
     c = colour
     info = report.info
     enc = info.encoding_guess
-    lines: list[str] = []
-    lines.append("")
+    rule_w = max(40, min(width - 4, 80))
+    lines: list[str] = [""]
     lines.append(
         "  "
         + render.paint("csv-surgeon", render.BOLD, render.CYAN, enabled=c)
-        + render.paint(" lint  ", render.GREY, enabled=c)
+        + render.paint(" lint", render.GREY, enabled=c)
+        + "  "
         + render.paint(report.path, render.BOLD, enabled=c)
     )
+    lines.append("  " + render.rule(rule_w, enabled=c))
     lines.append("")
     meta = [
         ("rows", str(report.rows)),
@@ -91,47 +107,76 @@ def _render_lint(report: LintReport, *, colour: bool, width: int = 100) -> str:
         ("delimiter", _delim_label(info.delimiter)),
         ("newlines", info.newline_style),
     ]
-    for key, value in meta:
-        lines.append(
-            "  " + render.paint(key.ljust(10), render.GREY, enabled=c) + "  " + value
+    lines.append(
+        "  "
+        + render.dot(enabled=c).join(
+            render.paint(key, render.GREY, enabled=c) + " " + value for key, value in meta
         )
+    )
     lines.append("")
     if not report.findings:
         lines.append(
             "  "
+            + render.paint("\u2713", render.BOLD, render.BRIGHT_GREEN, enabled=c)
+            + " "
             + render.paint("clean", render.BOLD, render.BRIGHT_GREEN, enabled=c)
             + "  0 findings, 0 instances"
         )
         return "\n".join(lines)
     counts = report.counts()
+    sev_w = 8
+    code_w = 5
+    count_w = 5
+    head = (
+        "  "
+        + render.paint(render.pad("SEVERITY", sev_w), render.BOLD, enabled=c)
+        + "  "
+        + render.paint(render.pad("RULE", code_w), render.BOLD, enabled=c)
+        + "  "
+        + render.paint(render.pad("COUNT", count_w, "right"), render.BOLD, enabled=c)
+        + "  "
+        + render.paint("FINDING", render.BOLD, enabled=c)
+    )
+    lines.append(head)
     lines.append(
-        "  " + render.paint("SEVERITY  RULE   INSTANCES  FINDING", render.BOLD, enabled=c)
+        "  "
+        + render.paint(
+            render.pad("\u2500" * sev_w, sev_w)
+            + "  "
+            + render.pad("\u2500" * code_w, code_w)
+            + "  "
+            + render.pad("\u2500" * count_w, count_w, "right")
+            + "  "
+            + "\u2500" * max(10, rule_w - sev_w - code_w - count_w - 6),
+            render.GREY,
+            enabled=c,
+        )
     )
     for f in report.findings:
-        sev = render.paint(
-            render.SEVERITY_LABEL[f.severity].ljust(8),
+        dot = render.paint("\u25cf", render.SEVERITY_COLOUR[f.severity], enabled=c)
+        sev = dot + " " + render.paint(
+            render.SEVERITY_LABEL[f.severity].ljust(sev_w - 2),
             render.SEVERITY_COLOUR[f.severity],
             render.BOLD,
             enabled=c,
         )
-        code = render.paint(f.code, render.BOLD, enabled=c)
-        used = ("x" + str(f.count)) if f.count > 1 else "-"
+        code = render.paint(f.code, render.BOLD, render.CYAN, enabled=c)
+        used = render.paint(str(f.count).rjust(count_w), render.GREY, enabled=c)
         lines.append(
-            "  "
-            + sev
-            + "  "
-            + code
-            + "  "
-            + used.ljust(9)
-            + "  "
-            + f.message
+            "  " + sev + "  " + render.pad(code, code_w) + "  " + used + "  " + f.message
         )
-        for line_no, example in f.examples[:2]:
+        examples = f.examples[:2]
+        for i, (line_no, example) in enumerate(examples):
+            branch = "\u2514" if i == len(examples) - 1 else "\u251c"
             lines.append(
-                "            " + render.paint("line " + str(line_no), render.GREY, enabled=c)
-                + "  " + render.paint(example, render.GREY, enabled=c)
+                " " * 26
+                + render.paint(branch + " ", render.GREY, enabled=c)
+                + render.paint("line " + str(line_no), render.GREY, enabled=c)
+                + "  "
+                + render.paint(example, render.GREY, enabled=c)
             )
     lines.append("")
+    lines.append("  " + render.rule(rule_w, enabled=c))
     summary = "  " + "   ".join(
         [
             render.paint(
@@ -140,7 +185,9 @@ def _render_lint(report: LintReport, *, colour: bool, width: int = 100) -> str:
             render.paint(
                 str(counts["warn"]) + " warn", render.BRIGHT_YELLOW, render.BOLD, enabled=c
             ),
-            render.paint(str(counts["info"]) + " info", render.BRIGHT_BLUE, render.BOLD, enabled=c),
+            render.paint(
+                str(counts["info"]) + " info", render.BRIGHT_BLUE, render.BOLD, enabled=c
+            ),
             render.paint(
                 str(counts["instances"]) + " instances in " + str(report.rows) + " rows",
                 render.GREY,
@@ -149,18 +196,31 @@ def _render_lint(report: LintReport, *, colour: bool, width: int = 100) -> str:
         ]
     )
     lines.append(summary)
-    total = max(1, counts["error"] + counts["warn"] + counts["info"])
     lines.append(
-        "  " + render.bar(counts["error"], total, 10, enabled=c) + " errors   "
-        + render.bar(counts["warn"], total, 10, enabled=c) + " warnings"
+        "  "
+        + render.stacked_bar(
+            [
+                (counts["error"], render.BRIGHT_RED, "\u2588"),
+                # Without colour the shades keep the three groups readable.
+                (counts["warn"], render.BRIGHT_YELLOW, "\u2588" if c else "\u2593"),
+                (counts["info"], render.BRIGHT_BLUE, "\u2588" if c else "\u2591"),
+            ],
+            width=min(40, rule_w - 2),
+            enabled=c,
+        )
     )
-    [f.rule.title for f in report.findings[:3]]
-    lines.append(
-        "  " + render.paint("next:", render.GREY, enabled=c) + " "
-        + render.paint("run repair with --fix for the " + str(
-            sum(1 for f in report.findings if f.fixable)
-        ) + " fixable rule(s)", render.GREY, enabled=c)
-    )
+    fixable = sum(1 for f in report.findings if f.fixable)
+    if fixable:
+        lines.append(
+            "  "
+            + render.paint("next:", render.GREY, enabled=c)
+            + " "
+            + render.paint("run repair with ", render.GREY, enabled=c)
+            + render.paint("--fix", render.CYAN, enabled=c)
+            + render.paint(
+                " to apply the " + str(fixable) + " fixable finding(s)", render.GREY, enabled=c
+            )
+        )
     for note in report.notes:
         lines.append("  " + render.paint("note: " + note, render.GREY, enabled=c))
     return "\n".join(lines)
@@ -169,6 +229,11 @@ def _render_lint(report: LintReport, *, colour: bool, width: int = 100) -> str:
 def cmd_profile(args: argparse.Namespace, out) -> int:
     path = _readable(args.path)
     report = profile(path, top_n=args.top)
+    if args.html:
+        from .report import render_profile_html
+
+        _write_html(args.html, render_profile_html(report))
+        sys.stderr.write("wrote " + args.html + " (html report)\n")
     if args.json:
         json.dump(report.as_dict(), out, indent=2, ensure_ascii=False)
         out.write("\n")
@@ -178,32 +243,49 @@ def cmd_profile(args: argparse.Namespace, out) -> int:
     return 0
 
 
+def _type_colour(kind: str) -> str:
+    """Terminal colour for a column's dominant type."""
+    if kind in ("int", "float", "currency", "percent"):
+        return render.CYAN
+    if kind in ("date", "datetime"):
+        return render.MAGENTA
+    if kind == "bool":
+        return render.YELLOW
+    if kind == "empty":
+        return render.GREY
+    return render.BOLD
+
+
 def _render_profile(report: ProfileReport, *, colour: bool, top: int) -> str:
     c = colour
     lines = [""]
     lines.append(
         "  "
         + render.paint("csv-surgeon", render.BOLD, render.CYAN, enabled=c)
-        + render.paint(" profile  ", render.GREY, enabled=c)
+        + render.paint(" profile", render.GREY, enabled=c)
+        + "  "
         + render.paint(report.path, render.BOLD, enabled=c)
     )
+    lines.append("  " + render.rule(72, enabled=c))
     lines.append(
         "  "
-        + render.paint(
-            str(report.rows) + " rows, " + str(len(report.header)) + " columns",
-            render.GREY,
-            enabled=c,
-        )
+        + render.paint(str(report.rows) + " rows", render.GREY, enabled=c)
+        + render.dot(enabled=c)
+        + render.paint(str(len(report.header)) + " columns", render.GREY, enabled=c)
     )
     for col in report.columns:
         lines.append("")
         title = str(col.index + 1) + ". " + (col.name or "(blank)")
         lines.append(
-            "  " + render.paint(title, render.BOLD, render.GREEN, enabled=c)
+            "  "
+            + render.paint(title, render.BOLD, render.GREEN, enabled=c)
             + "   "
-            + render.paint("type " + col.dominant_type, render.CYAN, enabled=c)
-            + "   "
-            + render.paint("distinct " + _distinct_label(col), render.GREY, enabled=c)
+            + render.paint("type ", render.GREY, enabled=c)
+            + render.paint(col.dominant_type, _type_colour(col.dominant_type), render.BOLD,
+                           enabled=c)
+            + render.dot(enabled=c)
+            + render.paint("distinct ", render.GREY, enabled=c)
+            + render.paint(_distinct_label(col), render.BOLD, enabled=c)
         )
         if col.types:
             mix = ", ".join(
@@ -216,7 +298,8 @@ def _render_profile(report: ProfileReport, *, colour: bool, top: int) -> str:
             lines.append("      " + render.paint("nulls   ", render.GREY, enabled=c) + nulls)
         lines.append(
             "      " + render.paint("range   ", render.GREY, enabled=c)
-            + _ellipsis(col.min_value, 24) + " .. " + _ellipsis(col.max_value, 24)
+            + _ellipsis(col.min_value, 24) + render.paint(" .. ", render.GREY, enabled=c)
+            + _ellipsis(col.max_value, 24)
         )
         if col.top(top):
             top_line = _top_line(col.top(top))
@@ -290,10 +373,12 @@ def _render_repair(report, *, colour: bool) -> str:
     lines.append(
         "  "
         + render.paint("csv-surgeon", render.BOLD, render.CYAN, enabled=c)
-        + render.paint(" repair  ", render.GREY, enabled=c)
+        + render.paint(" repair", render.GREY, enabled=c)
+        + "  "
         + render.paint(report.path, render.BOLD, enabled=c)
         + render.paint("  (" + _repair_target(report) + ")", render.GREY, enabled=c)
     )
+    lines.append("  " + render.rule(72, enabled=c))
     lines.append("  " + render.paint("fixes: " + ", ".join(report.fixes), render.GREY, enabled=c))
     lines.append("")
     if report.counts:
@@ -422,6 +507,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="exit 1 when a finding of this severity exists (default: error)",
     )
     lint_p.add_argument("--no-color", action="store_true", help="disable ANSI colour")
+    lint_p.add_argument(
+        "--html",
+        default=None,
+        metavar="FILE",
+        help="also write a self-contained interactive HTML report here",
+    )
     lint_p.add_argument("--width", type=int, default=100, help=argparse.SUPPRESS)
 
     prof_p = subs.add_parser("profile", help="per-column statistics")
@@ -429,6 +520,12 @@ def build_parser() -> argparse.ArgumentParser:
     prof_p.add_argument("--json", action="store_true", help="emit machine-readable JSON")
     prof_p.add_argument("--top", type=int, default=5, help="values shown per column (default: 5)")
     prof_p.add_argument("--no-color", action="store_true", help="disable ANSI colour")
+    prof_p.add_argument(
+        "--html",
+        default=None,
+        metavar="FILE",
+        help="also write a self-contained HTML report here",
+    )
 
     rep_p = subs.add_parser("repair", help="apply safe, documented repairs")
     rep_p.add_argument("path", help="CSV file to repair")

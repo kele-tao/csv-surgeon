@@ -39,11 +39,38 @@ def test_table_truncates_long_cells():
     assert "x" * 50 not in text
 
 
-def test_bar_is_proportional():
-    full = render.bar(10, 10, width=10, enabled=False)
-    empty = render.bar(0, 10, width=10, enabled=False)
-    assert full.count("\u2588") == 10
-    assert empty.count("\u2588") == 0
+def test_rule_has_the_requested_width():
+    assert render.visible_len(render.rule(12, enabled=False)) == 12
+    assert render.rule(0) == ""
+
+
+def test_stacked_bar_fills_exactly_the_width():
+    bar = render.stacked_bar([(2, render.RED), (7, render.YELLOW), (2, render.BLUE)], width=20)
+    assert render.visible_len(bar) == 20
+    assert bar.count("\u2588") == 20  # the segments add up to the full bar
+
+
+def test_stacked_bar_skips_empty_segments():
+    bar = render.stacked_bar([(0, render.RED), (5, render.GREEN), (0, render.BLUE)], width=10,
+                             enabled=False)
+    assert bar == "\u2588" * 10
+
+
+def test_stacked_bar_without_data_is_an_empty_track():
+    assert render.stacked_bar([], width=6, enabled=False) == "\u2591" * 6
+    assert render.stacked_bar([(0, render.RED)], width=6, enabled=False) == "\u2591" * 6
+
+
+def test_stacked_bar_custom_glyphs_keep_segments_apart_in_monochrome():
+    bar = render.stacked_bar(
+        [(1, render.RED, "\u2588"), (1, render.YELLOW, "\u2593")], width=4, enabled=False
+    )
+    assert bar == "\u2588\u2588\u2593\u2593"
+
+
+def test_dot_is_a_grey_separator():
+    assert render.dot(enabled=False) == " \u00b7 "
+    assert render.visible_len(render.dot(enabled=True)) == 3
 
 
 def test_colour_disabled_by_no_color(monkeypatch):
